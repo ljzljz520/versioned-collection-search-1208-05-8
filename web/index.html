@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>冻结馆藏版本切换检索</title>
+<style>
+  :root { --line:#d9dee7; --ink:#1f2733; --muted:#66707d; --accent:#1f5fa8; --warn:#9a5b13; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.55 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:#f4f6f9; }
+  header { padding:16px 24px; background:#10243e; color:#fff; }
+  header h1 { margin:0 0 4px; font-size:18px; }
+  header p { margin:0; color:#b9c7da; font-size:12px; }
+  .wrap { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 24px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { margin:0 0 10px; font-size:14px; color:var(--accent); }
+  .kv { display:flex; justify-content:space-between; font-size:13px; padding:2px 0; }
+  .kv b { font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; }
+  .pill.on { background:#e2f0e6; color:#1d6b35; }
+  .pill.off { background:#f0e3e3; color:#8a2b2b; }
+  .pill.active { background:#e0ebfb; color:#1f5fa8; }
+  button { border:1px solid var(--accent); background:#fff; color:var(--accent); border-radius:6px; padding:6px 12px; cursor:pointer; font-size:13px; }
+  button:hover { background:#eaf1fb; }
+  button.danger { border-color:var(--warn); color:var(--warn); }
+  input[type=text], input[type=number] { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; background:#f8fafc; position:sticky; top:0; }
+  tr.clickable { cursor:pointer; }
+  tr.clickable:hover { background:#f2f7ff; }
+  .ver { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  .score { font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); font-size:12px; }
+  .events { max-height:220px; overflow:auto; font:11px/1.5 ui-monospace,Menlo,monospace; background:#0f1722; color:#c8d4e6; border-radius:6px; padding:8px; }
+  .row-flex { display:flex; gap:8px; align-items:center; }
+  .modal-bg { position:fixed; inset:0; background:rgba(15,23,34,.45); display:none; align-items:center; justify-content:center; }
+  .modal-bg.open { display:flex; }
+  .modal { background:#fff; border-radius:10px; width:min(640px,92vw); padding:18px 20px; max-height:84vh; overflow:auto; }
+  .modal h3 { margin:0 0 8px; font-size:15px; }
+  .modal pre { white-space:pre-wrap; word-break:break-word; background:#f6f8fb; border:1px solid var(--line); border-radius:6px; padding:10px; font-size:12px; }
+  .tag { font-size:11px; padding:0 6px; border-radius:4px; background:#eef2f7; color:#475262; margin-left:6px; }
+  .flash { font-size:12px; color:var(--warn); min-height:16px; margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>冻结馆藏版本切换检索</h1>
+  <p>受理即钉版：查询跑着也能切库；每条榜单都可反查取分版本与原件。</p>
+</header>
+<div class="wrap">
+  <div>
+    <div class="card">
+      <h2>馆藏状态</h2>
+      <div id="status" class="muted">加载中…</div>
+      <div style="margin-top:10px" class="row-flex">
+        <button onclick="switchVersion('v1')">切到 v1</button>
+        <button onclick="switchVersion('v2')">切到 v2</button>
+      </div>
+      <p class="muted" style="margin-bottom:0">切换不拒绝在途提问；旧问按受理时钉住的版本取分。</p>
+    </div>
+    <div class="card">
+      <h2>发起提问</h2>
+      <form onsubmit="return ask(event)">
+        <input type="text" id="q" placeholder="例如：haicang grain tribute ledger" autocomplete="off" />
+        <label>旧问卡慢秒数（可选，制造乱序）</label>
+        <input type="number" id="delay" value="0" min="0" step="0.1" />
+        <label>强制钉版（可选，默认当前活跃版）</label>
+        <input type="text" id="pinver" placeholder="v1 / v2，留空跟随活跃版" />
+        <div style="margin-top:10px"><button type="submit">提交</button></div>
+        <div class="flash" id="flash"></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>事件流</h2>
+      <div class="events" id="events"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>榜单（点击任意一行反查原件与取分版本）</h2>
+    <table>
+      <thead><tr><th>名次</th><th>原件号</th><th>分值</th><th>取分版本</th><th>受理号</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="5" class="muted">还没有结果</td></tr></tbody>
+    </table>
+    <p class="muted" id="meta"></p>
+  </div>
+</div>
+
+<div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody"></div>
+    <div style="text-align:right;margin-top:12px"><button onclick="closeModal()">关闭</button></div>
+  </div>
+</div>
+
+<script>
+let lastResult = null;
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+function pill(state, active) {
+  if (active) return '<span class="pill active">活跃</span>';
+  return state === "resident"
+    ? '<span class="pill on">驻留</span>'
+    : '<span class="pill off">已卸载</span>';
+}
+
+async function refresh() {
+  try {
+    const s = await api("/status");
+    const evs = await api("/events");
+    let html = "";
+    for (const v of Object.keys(s.states).sort()) {
+      html += '<div class="kv"><span class="ver">' + v + ' ' + pill(s.states[v], s.active_version === v) +
+        '</span><b>钉引用 ' + s.refs[v] + ' · 回盘 ' + s.disk_loads[v] + ' 次</b></div>';
+    }
+    html += '<div class="kv"><span>在途提问</span><b>' + s.in_flight + '</b></div>';
+    html += '<div class="kv"><span>活跃库峰值</span><b>' + s.peak_resident_versions +
+      (s.peak_detail ? '（' + s.peak_detail.versions.join(" + ") + '）' : '') + '</b></div>';
+    $("status").innerHTML = html;
+    $("events").innerHTML = evs.events.slice(-80).map(e =>
+      new Date(e.ts * 1000).toLocaleTimeString() + "  " + e.type + "  " +
+      (e.version || e.to_version || e.from_version || e.doc_id || e.admission_id || "")).join("\n");
+  } catch (e) { /* 轮询失败忽略 */ }
+}
+
+async function switchVersion(v) {
+  $("flash").textContent = "";
+  try {
+    await api("/switch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: v }) });
+    refresh();
+  } catch (e) { $("flash").textContent = e.message; }
+}
+
+async function ask(ev) {
+  ev.preventDefault();
+  const query = $("q").value.trim();
+  if (!query) return false;
+  const body = { query, top_k: 5, delay: parseFloat($("delay").value) || 0 };
+  const pin = $("pinver").value.trim();
+  if (pin) body.version = pin;
+  $("flash").textContent = "推理中…";
+  try {
+    const data = await api("/query", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    lastResult = data;
+    render(data);
+    $("flash").textContent = "";
+  } catch (e) { $("flash").textContent = e.message; }
+  refresh();
+  return false;
+}
+
+function render(data) {
+  $("rows").innerHTML = data.ranking.map(r =>
+    '<tr class="clickable" onclick="trace(' + r.rank + ')"><td>' + r.rank + '</td>' +
+    '<td class="ver">' + r.doc_id + '</td><td class="score">' + r.score.toFixed(6) + '</td>' +
+    '<td><span class="ver">' + data.version + '</span><span class="tag">钉版</span></td>' +
+    '<td>#' + data.admission_id + '</td></tr>').join("");
+  $("meta").textContent = "受理 #" + data.admission_id + " · 取分版本 " + data.version +
+    " · 批次 " + data.batch_size + " 条（" + data.batch_versions.join("/") + "）· 端到端 " + data.latency_ms + " ms";
+}
+
+async function trace(rank) {
+  const hit = lastResult.ranking.find(r => r.rank === rank);
+  $("modalTitle").textContent = "反查：" + hit.doc_id;
+  $("modalBody").innerHTML = '<p class="muted">正在按榜单版本 ' + lastResult.version + ' 的冻结流水取件…</p>';
+  $("modalBg").classList.add("open");
+  try {
+    const data = await api("/borrow", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: lastResult.version, doc_id: hit.doc_id, admission_id: lastResult.admission_id }) });
+    const d = data.doc;
+    $("modalBody").innerHTML =
+      '<div class="kv"><span>榜单版本</span><b class="ver">' + lastResult.version + '</b></div>' +
+      '<div class="kv"><span>名次 / 分值</span><b>#' + hit.rank + ' / ' + hit.score.toFixed(6) + '</b></div>' +
+      '<div class="kv"><span>受理号</span><b>#' + lastResult.admission_id + '</b></div>' +
+      '<div class="kv"><span>原件号</span><b class="ver">' + d.id + '</b></div>' +
+      '<div class="kv"><span>年份</span><b>' + d.year + '</b></div>' +
+      '<p><b>' + escapeHtml(d.title) + '</b></p><pre>' + escapeHtml(d.text) + '</pre>' +
+      '<p class="muted">借阅窗口只从该版本取件：若此件已被撤下，在另一版榜单上无法借阅。</p>';
+  } catch (e) {
+    $("modalBody").innerHTML = '<p style="color:#8a2b2b">借阅被拒：' + escapeHtml(e.message) + '</p>';
+  }
+}
+
+function closeModal() { $("modalBg").classList.remove("open"); }
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+setInterval(refresh, 1000);
+refresh();
+</script>
+</body>
+</html>
