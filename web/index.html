@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>冻结馆藏版本切换检索</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231f5fa8'/%3E%3Cpath d='M3 12V5l5-2 5 2v7' stroke='white' stroke-width='1.4' fill='none'/%3E%3C/svg%3E" />
+<title>冻结馆藏版本切换检索 · 虚拟展墙双案试挂</title>
 <style>
-  :root { --line:#d9dee7; --ink:#1f2733; --muted:#66707d; --accent:#1f5fa8; --warn:#9a5b13; }
+  :root { --line:#d9dee7; --ink:#1f2733; --muted:#66707d; --accent:#1f5fa8; --accent-d:#174a82; --warn:#9a5b13; --danger:#8a2b2b; --ok:#1d6b35; }
   * { box-sizing: border-box; }
   body { margin:0; font:14px/1.55 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:#f4f6f9; }
   header { padding:16px 24px; background:#10243e; color:#fff; }
@@ -22,32 +23,134 @@
   .pill.active { background:#e0ebfb; color:#1f5fa8; }
   button { border:1px solid var(--accent); background:#fff; color:var(--accent); border-radius:6px; padding:6px 12px; cursor:pointer; font-size:13px; }
   button:hover { background:#eaf1fb; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.primary:hover { background:var(--accent-d); }
   button.danger { border-color:var(--warn); color:var(--warn); }
-  input[type=text], input[type=number] { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+  button.mini { padding:2px 8px; font-size:12px; }
+  input[type=text], input[type=number], select { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:6px; font-size:13px; background:#fff; color:var(--ink); }
   label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
   table { width:100%; border-collapse:collapse; font-size:13px; }
   th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
   th { color:var(--muted); font-weight:600; background:#f8fafc; position:sticky; top:0; }
   tr.clickable { cursor:pointer; }
   tr.clickable:hover { background:#f2f7ff; }
+  tr[draggable="true"] { cursor:grab; }
+  tr[draggable="true"]:active { cursor:grabbing; }
   .ver { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
   .score { font-variant-numeric:tabular-nums; }
   .muted { color:var(--muted); font-size:12px; }
   .events { max-height:220px; overflow:auto; font:11px/1.5 ui-monospace,Menlo,monospace; background:#0f1722; color:#c8d4e6; border-radius:6px; padding:8px; }
   .row-flex { display:flex; gap:8px; align-items:center; }
-  .modal-bg { position:fixed; inset:0; background:rgba(15,23,34,.45); display:none; align-items:center; justify-content:center; }
+  .modal-bg { position:fixed; inset:0; background:rgba(15,23,34,.45); display:none; align-items:center; justify-content:center; z-index:50; }
   .modal-bg.open { display:flex; }
   .modal { background:#fff; border-radius:10px; width:min(640px,92vw); padding:18px 20px; max-height:84vh; overflow:auto; }
   .modal h3 { margin:0 0 8px; font-size:15px; }
   .modal pre { white-space:pre-wrap; word-break:break-word; background:#f6f8fb; border:1px solid var(--line); border-radius:6px; padding:10px; font-size:12px; }
   .tag { font-size:11px; padding:0 6px; border-radius:4px; background:#eef2f7; color:#475262; margin-left:6px; }
   .flash { font-size:12px; color:var(--warn); min-height:16px; margin-top:6px; }
+
+  /* ---------- 虚拟展墙 ---------- */
+  .wall-section { padding:0 24px 20px; }
+  .wall-head-card { margin-bottom:14px; }
+  .wall-head-row { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  .wall-head-row h2 { margin:0 0 4px; font-size:16px; color:var(--accent); }
+  .wall-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .perf-line { margin-top:10px; padding:6px 10px; background:#f6f8fb; border:1px dashed var(--line); border-radius:6px; font-variant-numeric:tabular-nums; }
+  .perf-line.good { background:#eef7f0; border-color:#bfe0c8; color:var(--ok); }
+  .perf-line.bad { background:#fbeeee; border-color:#e3bcbc; color:var(--danger); }
+  .compare-table { margin-top:10px; }
+  .compare-table th, .compare-table td { font-size:12.5px; }
+  .compare-table .pid-cell { font-family:ui-monospace,Menlo,monospace; font-size:11px; color:var(--muted); }
+  .wall-boards { display:flex; gap:16px; align-items:stretch; }
+  .plan-board { flex:1 1 0; min-width:0; background:#fff; border:2px solid var(--line); border-radius:10px; padding:14px; display:flex; flex-direction:column; transition:border-color .12s, box-shadow .12s; }
+  .plan-board.drag-over { border-color:var(--accent); box-shadow:0 0 0 3px rgba(31,95,168,.15); background:#f7faff; }
+  .board-head { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+  .board-head h3 { margin:0; font-size:15px; }
+  .pid-tag { font-family:ui-monospace,Menlo,monospace; font-size:11px; background:#e0ebfb; color:var(--accent-d); border-radius:4px; padding:1px 6px; margin-left:6px; }
+  .focus { margin:4px 0 0; font-size:12px; color:var(--muted); }
+  .board-tools { display:flex; gap:6px; flex-shrink:0; }
+  .preset-row { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:10px 0; font-size:12px; color:var(--muted); }
+  .preset b { color:var(--ink); font-variant-numeric:tabular-nums; }
+  .req-chip { font-family:ui-monospace,Menlo,monospace; font-size:10.5px; padding:1px 6px; border-radius:999px; background:#eef2f7; color:#475262; margin-right:4px; }
+  .req-chip.ok { background:#e2f0e6; color:var(--ok); }
+  .req-chip.miss { background:#f6e7d8; color:var(--warn); }
+  .metric-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:10px; }
+  .metric { background:#f6f8fb; border:1px solid var(--line); border-radius:8px; padding:7px 9px; min-width:0; }
+  .metric .v { font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--accent-d); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .metric .k { font-size:11px; color:var(--muted); }
+  .metric.good .v { color:var(--ok); }
+  .route-list { display:flex; flex-direction:column; gap:7px; min-height:60px; }
+  .drop-hint { border:1.5px dashed #c6d0de; border-radius:8px; padding:10px; text-align:center; color:var(--muted); font-size:12px; margin-bottom:8px; }
+  .stop-card { display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:linear-gradient(180deg,#fbfdff,#f6f9fd); }
+  .stop-no { width:26px; height:26px; flex:0 0 26px; border-radius:50%; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; }
+  .stop-body { flex:1; min-width:0; }
+  .stop-title { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stop-meta { font-size:11.5px; color:var(--muted); margin-top:1px; }
+  .seat-badge { display:inline-block; font-family:ui-monospace,Menlo,monospace; font-size:10px; background:#eef2f7; border-radius:4px; padding:0 5px; margin-left:4px; color:#475262; }
+  .stop-score { text-align:right; flex-shrink:0; }
+  .stop-score b { display:block; font-size:13px; font-variant-numeric:tabular-nums; color:var(--accent-d); }
+  .stop-score span { font-size:10px; color:var(--muted); }
+  .stop-remove { border:none; background:transparent; color:var(--muted); font-size:16px; padding:0 4px; line-height:1; }
+  .stop-remove:hover { color:var(--danger); background:transparent; }
+  .warn-line { font-size:12px; color:var(--warn); background:#fbf3e8; border:1px solid #ecd9bd; border-radius:6px; padding:5px 9px; margin-top:8px; }
+  .warn-line.danger { color:var(--danger); background:#fbeeee; border-color:#e3bcbc; }
+  details.shelf { margin-top:10px; border-top:1px solid var(--line); padding-top:8px; }
+  details.shelf summary { cursor:pointer; font-size:12px; color:var(--accent); user-select:none; }
+  .shelf-list { max-height:190px; overflow:auto; margin-top:6px; display:flex; flex-direction:column; gap:3px; }
+  .shelf-row { display:flex; gap:8px; align-items:center; font-size:11.5px; padding:3px 6px; border-radius:5px; background:#f8fafc; }
+  .shelf-row.sel { background:#eef6ff; }
+  .shelf-row .shelf-title { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .shelf-row button { padding:0 7px; font-size:11px; }
+  .board-actions { display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  .board-msg { font-size:12px; color:var(--ok); flex:1; min-width:120px; }
+  .board-msg.err { color:var(--danger); }
+  .wall-lower { display:grid; grid-template-columns: 1fr 360px; gap:16px; margin-top:16px; align-items:start; }
+  .cand-toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .cand-toolbar input[type=text] { width:220px; }
+  .cand-toolbar select { width:auto; }
+  .cand-list { max-height:460px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .cand-row { display:flex; gap:10px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); background:#fff; cursor:grab; }
+  .cand-row:last-child { border-bottom:none; }
+  .cand-row:hover { background:#f2f7ff; }
+  .cand-row:active { cursor:grabbing; }
+  .cand-check { margin:0; }
+  .cand-main { flex:1; min-width:0; }
+  .cand-title { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cand-meta { font-size:11.5px; color:var(--muted); }
+  .cand-actions { display:flex; gap:5px; flex-shrink:0; }
+  .pager { display:flex; gap:10px; align-items:center; justify-content:flex-end; margin-top:8px; font-size:12px; color:var(--muted); }
+  .auth-row, .issue-row { border:1px solid var(--line); border-radius:7px; padding:7px 9px; margin-bottom:7px; font-size:12.5px; }
+  .auth-row .ver, .issue-row .ver { display:block; }
+  .issue-row .issue-head { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .walk-modal { width:min(720px,94vw); }
+  .walk-stop { border:1px solid var(--line); border-radius:10px; padding:16px; background:#f8fbff; }
+  .walk-stop h4 { margin:0 0 6px; font-size:17px; }
+  .walk-stop .walk-meta { color:var(--muted); font-size:13px; margin-bottom:8px; }
+  .walk-score-line { font-size:13px; margin:6px 0; }
+  .walk-nav { display:flex; gap:8px; align-items:center; margin-top:14px; flex-wrap:wrap; }
+  #walkStep, #cmpStep { font-variant-numeric:tabular-nums; font-size:13px; color:var(--muted); min-width:90px; text-align:center; }
+  .compare-modal { width:min(1080px,96vw); }
+  .compare-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:10px; }
+  .cmp-col { border:1px solid var(--line); border-radius:8px; padding:10px; max-height:62vh; overflow:auto; }
+  .cmp-col h4 { margin:0 0 8px; font-size:13.5px; position:sticky; top:-10px; background:#fff; padding:4px 0; }
+  .cmp-stop { display:flex; gap:8px; align-items:center; padding:6px 8px; border-radius:6px; font-size:12.5px; border:1px solid transparent; }
+  .cmp-stop .n { width:20px; height:20px; flex:0 0 20px; border-radius:50%; background:#e4eaf2; color:#475262; font-size:11px; display:flex; align-items:center; justify-content:center; }
+  .cmp-stop.cmp-current { background:#e0ebfb; border-color:#9dbfe6; }
+  .cmp-stop.cmp-current .n { background:var(--accent); color:#fff; }
+  .cmp-stop .t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @media (max-width:1100px) {
+    .wall-boards { flex-direction:column; }
+    .wall-lower { grid-template-columns:1fr; }
+    .metric-grid { grid-template-columns:repeat(2,1fr); }
+    .compare-grid { grid-template-columns:1fr; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>冻结馆藏版本切换检索</h1>
-  <p>受理即钉版：查询跑着也能切库；每条榜单都可反查取分版本与原件。</p>
+  <h1>冻结馆藏版本切换检索 · 虚拟展墙双案试挂</h1>
+  <p>受理即钉版：查询跑着也能切库；每条榜单都可反查取分版本与原件。搜出候选后直接拖上展墙，双案试挂、比对路线，定稿签发后顺序原样重走。</p>
 </header>
 <div class="wrap">
   <div>
@@ -78,20 +181,122 @@
     </div>
   </div>
   <div class="card">
-    <h2>榜单（点击任意一行反查原件与取分版本）</h2>
+    <h2>榜单（点击任意一行反查原件；行可直接拖到下方展墙）</h2>
     <table>
       <thead><tr><th>名次</th><th>原件号</th><th>分值</th><th>取分版本</th><th>受理号</th></tr></thead>
       <tbody id="rows"><tr><td colspan="5" class="muted">还没有结果</td></tr></tbody>
     </table>
     <p class="muted" id="meta"></p>
+    <div class="row-flex" style="margin-top:6px">
+      <button class="mini" onclick="addRankingToPlan('cross_museum')">把本榜加入【跨馆覆盖案】</button>
+      <button class="mini" onclick="addRankingToPlan('era_walk')">把本榜加入【同年代连贯案】</button>
+    </div>
   </div>
 </div>
+
+<section class="wall-section" id="wallSection">
+  <div class="card wall-head-card">
+    <div class="wall-head-row">
+      <div>
+        <h2>虚拟展墙 · 双案试挂</h2>
+        <p class="muted" style="margin:0">
+          左/右两案各有稳定身份（<span class="ver">cross_museum</span> 跨馆覆盖 ·
+          <span class="ver">era_walk</span> 同年代连贯），各带停步上限与必含展件。
+          拖入候选 → 自动布墙算分 → 试走比对 → 签发；画面交换左右位置只改排布，覆盖面与停步数不变。
+        </p>
+      </div>
+      <div class="wall-actions">
+        <button onclick="swapSlots()">⇄ 交换左右案位置</button>
+        <button class="primary" id="bulkBtn" onclick="bulkSwap100()">⚡ 一口气拖换 100 件（双案）</button>
+      </div>
+    </div>
+    <div class="perf-line" id="wallPerf">展墙初始化中…</div>
+    <div id="slotNote" class="muted" style="margin-top:6px"></div>
+    <div class="compare-table" id="wallCompare"></div>
+    <div style="margin-top:8px"><button class="mini primary" onclick="openCompare()">双案同步试走比对</button></div>
+  </div>
+
+  <div class="wall-boards" id="wallBoards">
+    <div class="plan-board" id="board-cross_museum"></div>
+    <div class="plan-board" id="board-era_walk"></div>
+  </div>
+
+  <div class="wall-lower">
+    <div class="card">
+      <h2>候选库（服务端分页检索，可装载 4 万+ 候选对象；行可拖拽或勾选批量替换）</h2>
+      <div class="cand-toolbar">
+        <input type="text" id="candQ" placeholder="过滤：grain / haicang / doc-a-00012" autocomplete="off" />
+        <select id="candVer">
+          <option value="all">全部版本</option>
+          <option value="v1">v1（第一代）</option>
+          <option value="v2">v2（第二代）</option>
+        </select>
+        <select id="candMuseum"><option value="">全部馆别</option></select>
+        <button class="mini" onclick="loadCandidates(true)">查询</button>
+        <button class="mini" onclick="toggleSelectPage(true)">全选本页</button>
+        <button class="mini" onclick="replaceSelected('cross_museum')">所选替换到 A 案</button>
+        <button class="mini" onclick="replaceSelected('era_walk')">所选替换到 B 案</button>
+      </div>
+      <div class="muted" id="candStats" style="margin-bottom:6px"></div>
+      <div class="cand-list" id="candList"></div>
+      <div class="pager">
+        <button class="mini" id="candPrev" onclick="candPage(-1)">上一页</button>
+        <span id="candPageInfo"></span>
+        <button class="mini" id="candNext" onclick="candPage(1)">下一页</button>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>授权台账 · 失权原件兜底</h2>
+        <p class="muted" style="margin-top:0">吊销按原件号生效（跨版本同一原件一并失权）；布墙与签发都会拦截，失权件不可能进入签发成品。</p>
+        <div class="row-flex">
+          <input type="text" id="revokeId" placeholder="原件号，如 doc-a-00450" />
+          <button class="danger mini" onclick="revokeAuth()">吊销授权</button>
+        </div>
+        <div id="authList" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
+        <h2>签发记录 · 日后重走原样复现</h2>
+        <div id="issueList"></div>
+        <button class="mini" onclick="loadIssues()">刷新签发记录</button>
+      </div>
+    </div>
+  </div>
+</section>
 
 <div class="modal-bg" id="modalBg" onclick="if(event.target===this)closeModal()">
   <div class="modal">
     <h3 id="modalTitle"></h3>
     <div id="modalBody"></div>
     <div style="text-align:right;margin-top:12px"><button onclick="closeModal()">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="walkBg" onclick="if(event.target===this)closeWalk()">
+  <div class="modal walk-modal">
+    <h3 id="walkTitle"></h3>
+    <div id="walkBadge"></div>
+    <div id="walkBody"></div>
+    <div class="walk-nav">
+      <button onclick="walkPrev()">← 上一站</button>
+      <span id="walkStep"></span>
+      <button onclick="walkNext()">下一站 →</button>
+      <button onclick="walkAuto()" id="walkAutoBtn">▶ 自动巡走</button>
+      <button onclick="closeWalk()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="compareBg" onclick="if(event.target===this)closeCompare()">
+  <div class="modal compare-modal">
+    <h3>双案路线试走比对（实际走过的展件与总停步数）</h3>
+    <div class="walk-nav">
+      <button onclick="cmpPrev()">← 上一步</button>
+      <span id="cmpStep"></span>
+      <button onclick="cmpNext()">下一步 →</button>
+      <button onclick="closeCompare()">关闭</button>
+    </div>
+    <div class="compare-grid" id="compareBody"></div>
   </div>
 </div>
 
@@ -104,6 +309,10 @@ async function api(path, opts) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
   return data;
+}
+async function wallGet(path) { return api(path); }
+async function wallPost(path, body) {
+  return api(path, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body || {}) });
 }
 
 function pill(state, active) {
@@ -160,7 +369,9 @@ async function ask(ev) {
 
 function render(data) {
   $("rows").innerHTML = data.ranking.map(r =>
-    '<tr class="clickable" onclick="trace(' + r.rank + ')"><td>' + r.rank + '</td>' +
+    '<tr class="clickable" draggable="true" data-wall-drag="rank" data-doc="' + r.doc_id +
+      '" data-version="' + data.version + '" onclick="trace(' + r.rank + ')" title="可拖到下方展墙">' +
+    '<td>' + r.rank + '</td>' +
     '<td class="ver">' + r.doc_id + '</td><td class="score">' + r.score.toFixed(6) + '</td>' +
     '<td><span class="ver">' + data.version + '</span><span class="tag">钉版</span></td>' +
     '<td>#' + data.admission_id + '</td></tr>').join("");
@@ -191,10 +402,609 @@ async function trace(rank) {
 }
 
 function closeModal() { $("modalBg").classList.remove("open"); }
-function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function fmtScore(s) { return (s === null || s === undefined || Number.isNaN(s)) ? "—" : Number(s).toFixed(6); }
+
+/* =======================================================================
+ * 虚拟展墙：状态 / 双案面板 / 拖拽 / 试走 / 比对 / 签发重走 / 候选库 / 授权
+ * ======================================================================= */
+const WALL = {
+  plans: {},
+  swapped: false,
+  boards: {
+    cross_museum: { items: new Map(), result: null, msg: "" },
+    era_walk: { items: new Map(), result: null, msg: "" },
+  },
+  candidate: { items: [], total: 0, offset: 0, limit: 50, q: "", version: "all", museum: "", selected: new Set() },
+  issues: [],
+  latestIssue: {},
+  walk: null,
+  compare: null,
+  refreshSeq: 0,
+};
+const PLAN_ORDER = ["cross_museum", "era_walk"];
+
+function setBoardMsg(pid, text, kind) {
+  const el = $("msg-" + pid);
+  WALL.boards[pid].msg = text || "";
+  if (!el) return;
+  el.textContent = text || "";
+  el.className = "board-msg" + (kind === "err" ? " err" : "");
+}
+
+function metricCard(value, key, good) {
+  return '<div class="metric' + (good ? " good" : "") + '"><div class="v" title="' + escapeHtml(String(value)) + '">' +
+    escapeHtml(String(value)) + '</div><div class="k">' + key + '</div></div>';
+}
+
+function stopCard(pid, s) {
+  return '<div class="stop-card">' +
+    '<div class="stop-no">' + s.stop + '</div>' +
+    '<div class="stop-body"><div class="stop-title" title="' + escapeHtml(s.title) + '">' + escapeHtml(s.title) +
+      ' <span class="ver">' + escapeHtml(s.doc_id) + '</span></div>' +
+    '<div class="stop-meta">' + s.year + ' 年 · 馆别 ' + escapeHtml(s.museum || "?") +
+      ' · <span class="seat-badge">' + escapeHtml(s.version) + " / " + escapeHtml(s.seat || "?") + "</span></div></div>" +
+    '<div class="stop-score"><b>' + fmtScore(s.score) + '</b><span>本案查询向量模型分</span></div>' +
+    '<button class="stop-remove" title="从本案撤下" onclick="removeDoc(\'' + pid + '\',\'' + s.doc_id + '\')">×</button>' +
+  "</div>";
+}
+
+function shelfRow(pid, s) {
+  return '<div class="shelf-row' + (s.selected ? " sel" : "") + '">' +
+    '<span class="ver">' + escapeHtml(s.doc_id) + '</span>' +
+    '<span class="shelf-title" title="' + escapeHtml(s.title || "") + '">' + escapeHtml(s.title || "") + "</span>" +
+    '<span class="muted">' + (s.year == null ? "" : s.year + " 年 · ") + escapeHtml(s.museum || "") + "</span>" +
+    '<span class="score"><b>' + fmtScore(s.score) + "</b></span>" +
+    '<span class="seat-badge">' + escapeHtml(s.version) + "</span>" +
+    '<button class="mini" onclick="removeDoc(\'' + pid + '\',\'' + s.doc_id + '\')">移除</button></div>';
+}
+
+function renderBoard(pid) {
+  const spec = WALL.plans[pid] || { title: pid, focus: "", query: "", max_stops: "—", required: [] };
+  const b = WALL.boards[pid];
+  const r = b.result;
+  const reqChips = (spec.required || []).map(rid => {
+    let cls = "";
+    if (r) {
+      if (r.required_in_route.includes(rid)) cls = "ok";
+      else if (r.required_missing.includes(rid)) cls = "miss";
+    }
+    return '<span class="req-chip ' + cls + '" title="必含展件">' + rid + "</span>";
+  }).join("");
+
+  let metrics = '<div class="muted">布墙计算中…</div>';
+  let warnings = "";
+  if (r) {
+    const cov = r.coverage, coh = r.coherence;
+    const reqDone = r.required_in_route.length + "/" + r.required.length;
+    if (pid === "cross_museum") {
+      metrics =
+        metricCard(r.stops + " / " + r.max_stops, "停步数（上限 " + r.max_stops + "）", r.within_cap) +
+        metricCard(cov.museum_count + " 馆", "跨馆覆盖 · " + cov.museums.join("、"), cov.museum_count >= 3) +
+        metricCard(cov.version_count + " 代", "涉及馆藏版本", true) +
+        metricCard(reqDone, "必含件入线", r.valid);
+    } else {
+      metrics =
+        metricCard(r.stops + " / " + r.max_stops, "停步数（上限 " + r.max_stops + "）", r.within_cap) +
+        metricCard(coh.same_era_links + " 连", "同年代相邻链接（≤" + coh.era_link_gap_years + "年）", coh.same_era_links >= Math.max(0, r.stops - 2)) +
+        metricCard(coh.max_gap + " 年", "最大年代断档", coh.max_gap <= 60) +
+        metricCard(reqDone, "必含件入线", r.valid);
+    }
+    if (r.required_missing.length) {
+      warnings += '<div class="warn-line">必含展件尚未全部上墙/入线：' + r.required_missing.join("、") +
+        '（点“载入必含件”）</div>';
+    }
+    if (r.required_revoked.length) {
+      warnings += '<div class="warn-line danger">必含件已失权，签发将被兜底拦截：' + r.required_revoked.join("、") + "</div>";
+    }
+    if (r.authorization.revoked_blocked.length) {
+      warnings += '<div class="warn-line danger">已拦截失权原件，不进入路线：' + r.authorization.revoked_blocked.join("、") + "</div>";
+    }
+    if (r.unknown.length) {
+      warnings += '<div class="warn-line">目录中找不到的件已跳过：' + r.unknown.join("、") + "</div>";
+    }
+    if (!r.valid && !r.required_missing.length && !r.required_revoked.length) {
+      warnings += '<div class="warn-line">当前布墙未完全满足预设约束，请调整拖入件。</div>';
+    }
+  }
+
+  const issue = WALL.latestIssue[pid];
+  $("board-" + pid).innerHTML =
+    '<div class="board-head"><div><h3>' + escapeHtml(spec.title) +
+      '<span class="pid-tag">' + pid + "</span></h3>" +
+      '<p class="focus">' + escapeHtml(spec.focus || "") + "</p></div>" +
+      '<div class="board-tools"><button class="mini" onclick="ensureRequired(\'' + pid + '\')">载入必含件</button>' +
+      '<button class="mini" onclick="clearBoard(\'' + pid + '\')">清空</button></div></div>' +
+    '<div class="preset-row"><span class="preset">停步上限 <b>' + (r ? r.max_stops : spec.max_stops) + "</b></span>" +
+      '<span class="preset">必含展件：' + reqChips + "</span></div>" +
+    '<div class="metric-grid">' + metrics + "</div>" +
+    '<div class="drop-hint">把搜索榜单行或候选库展件拖到本墙（支持一次多件）；下方为布墙路线</div>' +
+    '<div class="route-list">' + (r ? r.route.map(s => stopCard(pid, s)).join("") : "") + "</div>" +
+    warnings +
+    '<details class="shelf" open><summary>已拖入候选项 ' + (r ? r.all_scores.length : b.items.size) +
+      " 件 · 每件附本案专属查询向量的批量模型分</summary>" +
+      '<div class="shelf-list">' + (r ? r.all_scores.map(s => shelfRow(pid, s)).join("") : "") + "</div></details>" +
+    '<div class="board-actions">' +
+      '<button class="primary" onclick="openWalk(\'' + pid + '\',\'live\')"' + (r ? "" : " disabled") + ">▶ 试走这条路线</button>" +
+      '<button onclick="issuePlan(\'' + pid + '\')"' + (r ? "" : " disabled") + ">✔ 签发此案</button>" +
+      '<button onclick="replayLatest(\'' + pid + '\')">↺ 重走最新签发' + (issue ? "（" + issue.issue_id + "）" : "") + "</button>" +
+      '<span class="board-msg" id="msg-' + pid + '">' + escapeHtml(b.msg || "") + "</span>" +
+    "</div>";
+}
+
+function renderBoards() {
+  renderBoard("cross_museum");
+  renderBoard("era_walk");
+  applySlotOrder();
+}
+
+function renderCompare() {
+  const rows = [
+    ["方案身份", pid => '<span class="pid-cell">' + pid + "</span> " + escapeHtml(WALL.plans[pid] && WALL.plans[pid].title || pid)],
+    ["策展侧重", pid => escapeHtml((WALL.plans[pid] && WALL.plans[pid].focus || "").split("：")[0])],
+    ["实际停步数", pid => { const r = WALL.boards[pid].result; return r ? "<b>" + r.stops + " / 上限 " + r.max_stops + "</b>" : "—"; }],
+    ["跨馆覆盖面", pid => { const r = WALL.boards[pid].result; return r ? r.coverage.museum_count + " 馆：" + escapeHtml(r.coverage.museums.join("、")) : "—"; }],
+    ["同年代连贯", pid => { const c = WALL.boards[pid].result && WALL.boards[pid].result.coherence; return c ? c.same_era_links + " 个相邻同年链接 / 最大断档 " + c.max_gap + " 年 / 跨度 " + c.span + " 年" : "—"; }],
+    ["必含展件", pid => { const r = WALL.boards[pid].result; return r ? r.required_in_route.length + "/" + r.required.length + (r.valid ? " ✓" : " ✗") : "—"; }],
+    ["签发状态", pid => WALL.latestIssue[pid] ? '<span class="pill on">' + WALL.latestIssue[pid].issue_id + " 已签发</span>" : '<span class="pill off">未签发</span>'],
+  ];
+  const ordered = WALL.swapped ? PLAN_ORDER.slice().reverse() : PLAN_ORDER;
+  let html = '<table class="compare-table"><thead><tr><th style="width:110px">比对项</th>';
+  for (const pid of ordered) html += "<th>" + (WALL.plans[pid] && WALL.plans[pid].title || pid) + "</th>";
+  html += "</tr></thead><tbody>";
+  for (const [label, fn] of rows) {
+    html += "<tr><td class='muted'>" + label + "</td>";
+    for (const pid of ordered) html += "<td>" + fn(pid) + "</td>";
+    html += "</tr>";
+  }
+  html += "</tbody></table>";
+  $("wallCompare").innerHTML = html;
+  const left = ordered[0], right = ordered[1];
+  $("slotNote").textContent = "画面位置：左 = " + (WALL.plans[left] && WALL.plans[left].title || left) +
+    "（" + left + "）｜右 = " + (WALL.plans[right] && WALL.plans[right].title || right) +
+    "（" + right + "）。交换位置不会改变任何一案的覆盖面与停步数。";
+}
+
+function applySlotOrder() {
+  $("board-cross_museum").style.order = WALL.swapped ? 2 : 1;
+  $("board-era_walk").style.order = WALL.swapped ? 1 : 2;
+}
+function swapSlots() {
+  WALL.swapped = !WALL.swapped;
+  applySlotOrder();
+  renderCompare();
+  $("wallPerf").className = "perf-line good";
+  $("wallPerf").textContent = "已交换左右画面位置：两案 plan_id 不变，各自覆盖面、停步数与路线顺序均未重新计算、保持不变。";
+}
+
+/* ---------- 布墙刷新（双案单请求） ---------- */
+async function refreshWall(verbose) {
+  const seq = ++WALL.refreshSeq;
+  const payload = { plans: {} };
+  for (const pid of PLAN_ORDER) {
+    payload.plans[pid] = { items: Array.from(WALL.boards[pid].items.values()) };
+  }
+  const t0 = performance.now();
+  let data;
+  try {
+    data = await wallPost("/wall/arrange", payload);
+  } catch (e) {
+    if (seq !== WALL.refreshSeq) return;
+    $("wallPerf").className = "perf-line bad";
+    $("wallPerf").textContent = "布墙刷新失败：" + e.message;
+    return;
+  }
+  const netMs = performance.now() - t0;
+  if (seq !== WALL.refreshSeq) return;
+  for (const pid of PLAN_ORDER) WALL.boards[pid].result = data.plans[pid];
+  renderBoards();
+  renderCompare();
+  const ok = netMs <= 600;
+  $("wallPerf").className = "perf-line " + (ok ? "good" : "bad");
+  $("wallPerf").textContent = (verbose ? "百件拖换后双案布墙刷出：" : "双案布墙已刷新：") +
+    "端到端 " + netMs.toFixed(1) + " ms ｜ 服务端编排 " + data.compute_ms + " ms ｜ 门槛 600 ms " +
+    (ok ? "✓" : "✗");
+  return netMs;
+}
+let refreshTimer = null;
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => refreshWall(), 60);
+}
+
+/* ---------- 拖放 ---------- */
+document.addEventListener("dragstart", (e) => {
+  const src = e.target.closest ? e.target.closest("[data-wall-drag]") : null;
+  if (!src) return;
+  let items = [];
+  if (src.dataset.wallDrag === "cand" && src.dataset.items) {
+    try { items = JSON.parse(src.dataset.items); } catch (_) { items = []; }
+  } else if (src.dataset.doc) {
+    items = [{ doc_id: src.dataset.doc, version: src.dataset.version || "" }];
+  }
+  if (!items.length) return;
+  const payload = JSON.stringify(items);
+  e.dataTransfer.setData("application/x-wall-items", payload);
+  e.dataTransfer.setData("text/plain", items.map(i => i.doc_id).join(","));
+  e.dataTransfer.effectAllowed = "copy";
+});
+
+function bindDropZone(pid) {
+  const el = $("board-" + pid);
+  let depth = 0;
+  el.addEventListener("dragenter", (e) => { e.preventDefault(); depth++; el.classList.add("drag-over"); });
+  el.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  el.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (depth === 0) el.classList.remove("drag-over"); });
+  el.addEventListener("drop", async (e) => {
+    e.preventDefault(); depth = 0; el.classList.remove("drag-over");
+    let items = [];
+    const raw = e.dataTransfer.getData("application/x-wall-items");
+    if (raw) { try { items = JSON.parse(raw); } catch (_) {} }
+    if (!items.length) {
+      const text = e.dataTransfer.getData("text/plain");
+      if (text) items = text.split(",").map(d => ({ doc_id: d.trim() })).filter(i => i.doc_id);
+    }
+    if (!items.length) return;
+    const b = WALL.boards[pid];
+    let added = 0;
+    for (const it of items) {
+      if (!it.doc_id || b.items.has(it.doc_id)) continue;
+      b.items.set(it.doc_id, { doc_id: it.doc_id, version: it.version || "" });
+      added++;
+    }
+    if (added) { setBoardMsg(pid, "已拖入 " + added + " 件，正在重新布墙…"); scheduleRefresh(); }
+  });
+}
+
+/* ---------- 面板操作 ---------- */
+function removeDoc(pid, docId) {
+  WALL.boards[pid].items.delete(docId);
+  refreshWall();
+}
+function clearBoard(pid) {
+  WALL.boards[pid].items.clear();
+  WALL.boards[pid].result = null;
+  setBoardMsg(pid, "");
+  renderBoard(pid); renderCompare();
+}
+async function ensureRequired(pid) {
+  const spec = WALL.plans[pid];
+  const b = WALL.boards[pid];
+  let changed = false;
+  for (const rid of (spec.required || [])) {
+    if (b.items.has(rid)) continue;
+    try {
+      const data = await wallGet("/wall/candidates?limit=5&q=" + encodeURIComponent(rid));
+      const hit = data.items.find(c => c.doc_id === rid) || data.items[0];
+      if (hit) { b.items.set(hit.doc_id, { doc_id: hit.doc_id, version: hit.version }); changed = true; }
+    } catch (e) { setBoardMsg(pid, "必含件载入失败：" + e.message, "err"); }
+  }
+  if (changed) { setBoardMsg(pid, "必含展件已上墙，重新布墙…"); await refreshWall(); }
+}
+function addRankingToPlan(pid) {
+  if (!lastResult || !lastResult.ranking.length) { $("flash").textContent = "请先提交一次检索，再把榜单加入展墙。"; return; }
+  const b = WALL.boards[pid];
+  for (const r of lastResult.ranking) {
+    if (!b.items.has(r.doc_id)) b.items.set(r.doc_id, { doc_id: r.doc_id, version: lastResult.version });
+  }
+  setBoardMsg(pid, "已把当前榜单 " + lastResult.ranking.length + " 件加入，正在布墙…");
+  refreshWall();
+}
+async function bulkSwap100() {
+  const btn = $("bulkBtn");
+  btn.disabled = true;
+  try {
+    const data = await wallGet("/wall/candidates?limit=100&version=v1");
+    const items = data.items.map(c => ({ doc_id: c.doc_id, version: c.version }));
+    for (const pid of PLAN_ORDER) {
+      WALL.boards[pid].items = new Map(items.map(i => [i.doc_id, { ...i }]));
+      WALL.boards[pid].msg = "";
+    }
+    const net = await refreshWall(true);
+    if (net != null && net <= 600) {
+      $("wallPerf").textContent += " ｜ 已替换双案各 100 件，两套布墙结果均可用 ✓";
+    }
+  } catch (e) {
+    $("wallPerf").className = "perf-line bad";
+    $("wallPerf").textContent = "批量拖换失败：" + e.message;
+  } finally { btn.disabled = false; }
+}
+
+/* ---------- 候选库浏览 ---------- */
+async function loadPlans() {
+  const data = await wallGet("/wall/plans");
+  for (const p of data.plans) WALL.plans[p.plan_id] = p;
+  const sel = $("candMuseum");
+  (data.catalog.museums || []).forEach(m => {
+    const o = document.createElement("option"); o.value = m; o.textContent = "馆别 " + m; sel.appendChild(o);
+  });
+  $("candStats").textContent = "候选装载：v1 " + (data.catalog.versions.v1 || 0) +
+    " 件 · v2 " + (data.catalog.versions.v2 || 0) +
+    " 件 · 去重原件 " + data.catalog.unique_doc_ids + " 个 · 推理席分派 " +
+    Object.entries(data.seats).map(([k, v]) => k + "→" + v).join("，");
+}
+
+let candSearchTimer = null;
+$("candQ").addEventListener("input", () => {
+  clearTimeout(candSearchTimer);
+  candSearchTimer = setTimeout(() => { WALL.candidate.q = $("candQ").value.trim(); loadCandidates(true); }, 250);
+});
+$("candVer").addEventListener("change", () => { WALL.candidate.version = $("candVer").value; loadCandidates(true); });
+$("candMuseum").addEventListener("change", () => { WALL.candidate.museum = $("candMuseum").value; loadCandidates(true); });
+
+async function loadCandidates(reset) {
+  const c = WALL.candidate;
+  if (reset) c.offset = 0;
+  const qs = new URLSearchParams({ limit: String(c.limit), offset: String(c.offset), q: c.q, version: c.version });
+  if (c.museum) qs.set("museum", c.museum);
+  const data = await wallGet("/wall/candidates?" + qs.toString());
+  c.items = data.items; c.total = data.total;
+  renderCandidates();
+}
+function candPage(dir) {
+  const c = WALL.candidate;
+  const next = c.offset + dir * c.limit;
+  if (next < 0 || next >= c.total) return;
+  c.offset = next;
+  loadCandidates(false);
+}
+function renderCandidates() {
+  const c = WALL.candidate;
+  $("candList").innerHTML = c.items.map((it, i) => {
+    const key = it.version + "|" + it.doc_id;
+    const checked = c.selected.has(key) ? "checked" : "";
+    return '<div class="cand-row" draggable="true" data-wall-drag="cand" data-cand-idx="' + i + '">' +
+      '<input type="checkbox" class="cand-check" data-cand-key="' + key + '" ' + checked + ' />' +
+      '<div class="cand-main"><div class="cand-title">' + escapeHtml(it.title) +
+        ' <span class="ver">' + escapeHtml(it.doc_id) + "</span></div>" +
+      '<div class="cand-meta">' + it.year + " 年 · 馆别 " + escapeHtml(it.museum) +
+        ' · <span class="seat-badge">' + it.version + "</span></div></div>" +
+      '<div class="cand-actions"><button class="mini" onclick="addCandidateTo(\'cross_museum\',' + i + ')">→ 跨馆案</button>' +
+      '<button class="mini" onclick="addCandidateTo(\'era_walk\',' + i + ')">→ 同期案</button></div></div>';
+  }).join("") || '<div class="muted" style="padding:16px">没有匹配候选</div>';
+  const rows = $("candList").querySelectorAll(".cand-row");
+  rows.forEach((row, i) => { row.dataset.items = JSON.stringify([{ doc_id: c.items[i].doc_id, version: c.items[i].version }]); });
+  const start = c.total === 0 ? 0 : c.offset + 1;
+  const end = Math.min(c.total, c.offset + c.limit);
+  $("candPageInfo").textContent = start + "–" + end + " / 共 " + c.total + " 件";
+  $("candPrev").disabled = c.offset === 0;
+  $("candNext").disabled = c.offset + c.limit >= c.total;
+}
+$("candList").addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-cand-key]");
+  if (!cb) return;
+  const key = cb.dataset.candKey;
+  if (cb.checked) WALL.candidate.selected.add(key); else WALL.candidate.selected.delete(key);
+});
+function toggleSelectPage(all) {
+  const c = WALL.candidate;
+  const keys = c.items.map(it => it.version + "|" + it.doc_id);
+  const anyUnselected = keys.some(k => !c.selected.has(k));
+  const want = all ? true : anyUnselected;
+  keys.forEach(k => want ? c.selected.add(k) : c.selected.delete(k));
+  renderCandidates();
+}
+function selectedCandidateItems() {
+  return WALL.candidate.items.filter(it => WALL.candidate.selected.has(it.version + "|" + it.doc_id))
+    .map(it => ({ doc_id: it.doc_id, version: it.version }));
+}
+function addCandidateTo(pid, idx) {
+  const it = WALL.candidate.items[idx];
+  if (!it) return;
+  WALL.boards[pid].items.set(it.doc_id, { doc_id: it.doc_id, version: it.version });
+  refreshWall();
+}
+function replaceSelected(pid) {
+  const items = selectedCandidateItems();
+  if (!items.length) { setBoardMsg(pid, "请先在候选库勾选展件（或点“全选本页”）。", "err"); return; }
+  WALL.boards[pid].items = new Map(items.map(i => [i.doc_id, { ...i }]));
+  setBoardMsg(pid, "已用勾选的 " + items.length + " 件替换本案墙内容，重新布墙…");
+  refreshWall();
+}
+
+/* ---------- 试走 ---------- */
+function openWalk(pid, mode) {
+  const b = WALL.boards[pid];
+  let route, title, badge;
+  if (mode === "issued") {
+    const rec = WALL.walkRecord;
+    route = rec.route; title = rec.plan_title || WALL.plans[pid] && WALL.plans[pid].title || pid;
+    badge = '<span class="pill on">签发版 ' + rec.issue_id + " · 顺序按落盘原样复现，不重新编排</span>";
+  } else {
+    if (!b.result) return;
+    route = b.result.route;
+    title = (WALL.plans[pid] && WALL.plans[pid].title) || pid;
+    badge = '<span class="pill active">试挂未定稿 · 共 ' + route.length + " 站 · 停步数 " + b.result.stops + "</span>";
+  }
+  if (!route.length) return;
+  WALL.walk = { pid, route, index: 0, autoTimer: null };
+  $("walkTitle").textContent = "试走：" + title;
+  $("walkBadge").innerHTML = badge;
+  $("walkBg").classList.add("open");
+  renderWalk();
+}
+function renderWalk() {
+  const w = WALL.walk;
+  if (!w) return;
+  const s = w.route[w.index];
+  $("walkStep").textContent = "第 " + (w.index + 1) + " / " + w.route.length + " 站";
+  $("walkBody").innerHTML =
+    '<div class="walk-stop"><h4>' + escapeHtml(s.title || s.doc_id) +
+      ' <span class="ver">' + escapeHtml(s.doc_id) + "</span></h4>" +
+    '<div class="walk-meta">' + (s.year != null ? s.year + " 年 · " : "") + "馆别 " + escapeHtml(s.museum || "?") +
+      ' · 取分席位 <span class="seat-badge">' + escapeHtml(s.version || "") + " / " + escapeHtml(s.seat || "") + "</span></div>" +
+    '<div class="walk-score-line">本案查询向量模型分：<b class="score" style="font-size:16px;color:var(--accent-d)">' +
+      fmtScore(s.score) + "</b>（与逐件单独推理误差 ≤ 0.0002）</div>" +
+    '<div id="walkBorrow"></div>' +
+    '<button class="mini" onclick="walkBorrow()">查看该件冻结流水原文</button></div>';
+}
+async function walkBorrow() {
+  const w = WALL.walk; const s = w.route[w.index];
+  const box = $("walkBorrow");
+  box.innerHTML = '<p class="muted">按 ' + s.version + ' 冻结流水取件…</p>';
+  try {
+    const data = await wallPost("/borrow", { version: s.version, doc_id: s.doc_id });
+    box.innerHTML = '<pre>' + escapeHtml(data.doc.text) + "</pre>";
+  } catch (e) { box.innerHTML = '<p style="color:var(--danger)">取件被拒：' + escapeHtml(e.message) + "</p>"; }
+}
+function walkPrev() { const w = WALL.walk; if (!w) return; w.index = Math.max(0, w.index - 1); stopWalkAuto(); renderWalk(); }
+function walkNext() { const w = WALL.walk; if (!w) return; w.index = Math.min(w.route.length - 1, w.index + 1); stopWalkAuto(); renderWalk(); }
+function walkAuto() {
+  const w = WALL.walk; if (!w) return;
+  if (w.autoTimer) { stopWalkAuto(); return; }
+  $("walkAutoBtn").textContent = "⏸ 暂停";
+  w.autoTimer = setInterval(() => {
+    if (w.index >= w.route.length - 1) { stopWalkAuto(); return; }
+    w.index++; renderWalk();
+  }, 1400);
+}
+function stopWalkAuto() {
+  const w = WALL.walk;
+  if (w && w.autoTimer) { clearInterval(w.autoTimer); w.autoTimer = null; }
+  const btn = $("walkAutoBtn"); if (btn) btn.textContent = "▶ 自动巡走";
+}
+function closeWalk() { stopWalkAuto(); $("walkBg").classList.remove("open"); WALL.walk = null; }
+
+/* ---------- 双案比对 ---------- */
+function openCompare() {
+  const routes = PLAN_ORDER.map(pid => ({
+    pid, title: WALL.plans[pid] && WALL.plans[pid].title || pid,
+    route: WALL.boards[pid].result ? WALL.boards[pid].result.route : [],
+  })).filter(r => r.route.length);
+  if (!routes.length) { $("wallPerf").textContent = "两案还没有布墙路线，稍候或先拖入候选。"; return; }
+  WALL.compare = { routes, index: 0 };
+  $("compareBg").classList.add("open");
+  renderCompareModal();
+}
+function renderCompareModal() {
+  const c = WALL.compare;
+  const maxLen = Math.max(...c.routes.map(r => r.route.length));
+  c.index = Math.min(c.index, maxLen - 1);
+  $("cmpStep").textContent = "同步步 " + (c.index + 1) + " / " + maxLen;
+  $("compareBody").innerHTML = c.routes.map(col => {
+    return '<div class="cmp-col"><h4>' + escapeHtml(col.title) +
+      ' <span class="pid-cell ver">' + col.pid + "</span> · 总停步 " + col.route.length + "</h4>" +
+      col.route.map((s, i) => '<div class="cmp-stop' + (i === Math.min(c.index, col.route.length - 1) ? " cmp-current" : "") + '">' +
+        '<span class="n">' + s.stop + "</span><span class='t' title='" + escapeHtml(s.title) + "'>" +
+        escapeHtml(s.title) + ' <span class="ver">' + escapeHtml(s.doc_id) + "</span></span>" +
+        '<span class="score">' + fmtScore(s.score) + "</span></div>").join("") + "</div>";
+  }).join("");
+  $("compareBody").querySelectorAll(".cmp-current").forEach(el => el.scrollIntoView({ block: "nearest" }));
+}
+function cmpPrev() { const c = WALL.compare; if (!c) return; c.index = Math.max(0, c.index - 1); renderCompareModal(); }
+function cmpNext() { const c = WALL.compare; if (!c) return; const maxLen = Math.max(...c.routes.map(r => r.route.length)); c.index = Math.min(maxLen - 1, c.index + 1); renderCompareModal(); }
+function closeCompare() { $("compareBg").classList.remove("open"); WALL.compare = null; }
+
+/* ---------- 签发 / 重走 ---------- */
+async function issuePlan(pid) {
+  const b = WALL.boards[pid];
+  const r = b.result;
+  if (!r) return;
+  setBoardMsg(pid, "正在服务端复核授权并签发…");
+  try {
+    const resp = await wallPost("/wall/issue", {
+      plan_id: pid,
+      route: r.route.map(s => ({ doc_id: s.doc_id, version: s.version })),
+    });
+    let msg = "已签发 " + resp.issue_id + "：定稿 " + resp.stops + " 站，入选顺序已落盘，日后重走原样复现。";
+    if (resp.removed_unauthorized.length) {
+      msg += " 权限兜底剔除失权件：" + resp.removed_unauthorized.map(x => x.doc_id).join("、");
+    }
+    setBoardMsg(pid, msg);
+    await loadIssues();
+    renderBoard(pid); renderCompare();
+  } catch (e) {
+    setBoardMsg(pid, "签发失败：" + e.message, "err");
+  }
+}
+async function replayLatest(pid) {
+  try {
+    const rec = await wallPost("/wall/replay", { plan_id: pid });
+    WALL.walkRecord = rec;
+    openWalk(pid, "issued");
+  } catch (e) {
+    setBoardMsg(pid, "尚无签发记录：" + e.message, "err");
+  }
+}
+async function replayIssue(issueId) {
+  try {
+    const rec = await wallPost("/wall/replay", { issue_id: issueId });
+    WALL.walkRecord = rec;
+    openWalk(rec.plan_id, "issued");
+  } catch (e) { alert("重走失败：" + e.message); }
+}
+async function loadIssues() {
+  try {
+    const data = await wallGet("/wall/issued");
+    WALL.issues = data.issues || [];
+    WALL.latestIssue = {};
+    for (const it of WALL.issues) WALL.latestIssue[it.plan_id] = it;  // 列表按时间升序，后者覆盖
+    $("issueList").innerHTML = WALL.issues.slice().reverse().map(it =>
+      '<div class="issue-row"><div class="issue-head"><b>' + it.issue_id +
+      ' · ' + escapeHtml(it.plan_title || it.plan_id) + "</b>" +
+      '<button class="mini primary" onclick="replayIssue(\'' + it.issue_id + '\')">重走此版</button></div>' +
+      '<span class="ver">' + it.plan_id + "</span>" +
+      '<div class="muted">' + new Date(it.issued_at * 1000).toLocaleString() + " · " + it.stops + " 站" +
+        (it.museum_count != null ? " · 覆盖 " + it.museum_count + " 馆" : "") +
+        (it.removed_unauthorized && it.removed_unauthorized.length ? " · 已剔除失权件 " + it.removed_unauthorized.length : "") +
+      "</div></div>").join("") || '<p class="muted">还没有签发记录。</p>';
+    if (WALL.plans.cross_museum) { renderBoard("cross_museum"); renderBoard("era_walk"); renderCompare(); }
+  } catch (e) { $("issueList").innerHTML = '<p style="color:var(--danger)">签发记录加载失败：' + escapeHtml(e.message) + "</p>"; }
+}
+
+/* ---------- 授权台账 ---------- */
+async function loadAuth() {
+  try {
+    const data = await wallGet("/wall/authorization");
+    $("authList").innerHTML = data.revoked.map(a =>
+      '<div class="auth-row"><div class="issue-head"><span class="ver">' + escapeHtml(a.doc_id) + "</span>" +
+      '<button class="mini" onclick="grantAuth(\'' + a.doc_id + '\')">恢复授权</button></div>' +
+      '<div class="muted">吊销于 ' + new Date(a.at * 1000).toLocaleString() + (a.reason ? " · " + escapeHtml(a.reason) : "") + "</div></div>"
+    ).join("") || '<p class="muted">当前所有原件均在授权有效期内。</p>';
+  } catch (e) { $("authList").innerHTML = '<p style="color:var(--danger)">授权台账加载失败：' + escapeHtml(e.message) + "</p>"; }
+}
+async function revokeAuth() {
+  const raw = $("revokeId").value.trim();
+  if (!raw) return;
+  const ids = raw.split(/[\s,，;；]+/).filter(Boolean);
+  try {
+    await wallPost("/wall/authorization/revoke", { doc_ids: ids, reason: "策展人在展墙授权台账吊销" });
+    $("revokeId").value = "";
+    await loadAuth();
+    await refreshWall();
+  } catch (e) { alert("吊销失败：" + e.message); }
+}
+async function grantAuth(docId) {
+  try {
+    await wallPost("/wall/authorization/grant", { doc_id: docId });
+    await loadAuth();
+    await refreshWall();
+  } catch (e) { alert("恢复授权失败：" + e.message); }
+}
+
+/* ---------- 初始化 ---------- */
+async function initWall() {
+  try {
+    await loadPlans();
+    renderBoards();
+    renderCompare();
+    bindDropZone("cross_museum");
+    bindDropZone("era_walk");
+    await Promise.all([loadCandidates(true), loadIssues(), loadAuth()]);
+    // 首次进入：用前 40 件 v1 候选（含两案必含件）预置双墙，打开即可试挂。
+    const seed = await wallGet("/wall/candidates?limit=40&version=v1");
+    const items = seed.items.map(c => ({ doc_id: c.doc_id, version: c.version }));
+    for (const pid of PLAN_ORDER) WALL.boards[pid].items = new Map(items.map(i => [i.doc_id, { ...i }]));
+    await refreshWall();
+  } catch (e) {
+    $("wallPerf").className = "perf-line bad";
+    $("wallPerf").textContent = "虚拟展墙初始化失败：" + e.message;
+  }
+}
 
 setInterval(refresh, 1000);
 refresh();
+initWall();
 </script>
 </body>
 </html>

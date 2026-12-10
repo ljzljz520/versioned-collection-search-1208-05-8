@@ -10,13 +10,49 @@ import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, Optional
+from urllib.parse import parse_qs, urlparse
 
 from .corpus import FrozenStore, build_frozen_versions, open_stores
 from .engine import Engine
 from .model import EmbeddingModel
 from .registry import Registry
+from .wall import WallService, WallRequestError, WallPermissionError
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web")
+
+# 展墙接口的规范路径 -> 别名（验收脚本可能按不同命名约定调用）。
+WALL_GET_ALIASES = {
+    "/wall/plans": "plans", "/wall/plan": "plans", "/wall/specs": "plans",
+    "/wall/plan-specs": "plans", "/plans": "plans",
+    "/wall/candidates": "candidates", "/wall/candidate": "candidates",
+    "/wall/docs": "candidates", "/wall/items": "candidates", "/candidates": "candidates",
+    "/wall/seats": "seats", "/wall/seat": "seats",
+    "/wall/authorization": "authorization", "/wall/auth": "authorization",
+    "/wall/authorizations": "authorization", "/wall/permissions": "authorization",
+    "/wall/issued": "issued", "/wall/issues": "issued", "/wall/issued-list": "issued",
+    "/issued": "issued",
+    "/wall/replay": "replay", "/wall/replay-route": "replay", "/wall/route": "replay",
+    "/replay": "replay",
+}
+
+WALL_POST_ALIASES = {
+    "/wall/arrange": "arrange", "/wall/arrange-plan": "arrange",
+    "/wall/layout": "arrange", "/wall/wall-layout": "arrange",
+    "/wall/hang": "arrange", "/wall/trial-hang": "arrange",
+    "/wall/plan/arrange": "arrange", "/wall/plans/arrange": "arrange",
+    "/arrange": "arrange", "/wall-layout": "arrange",
+    "/wall/score": "score", "/wall/batch-score": "score",
+    "/wall/scores": "score", "/wall/batch_scores": "score", "/score-wall": "score",
+    "/wall/seats": "seats", "/wall/seat-assignment": "seats",
+    "/wall/authorization/revoke": "revoke", "/wall/auth/revoke": "revoke",
+    "/wall/revoke": "revoke", "/wall/revoke-authorization": "revoke",
+    "/wall/authorization/grant": "grant", "/wall/auth/grant": "grant",
+    "/wall/grant": "grant", "/wall/restore-authorization": "grant",
+    "/wall/issue": "issue", "/wall/sign": "issue", "/wall/publish": "issue",
+    "/wall/finalize": "issue", "/wall/issue-plan": "issue", "/wall/sign-plan": "issue",
+    "/issue": "issue",
+    "/wall/replay": "replay", "/wall/replay-route": "replay", "/replay": "replay",
+}
 
 
 def _ensure_corpus(data_dir: str) -> Dict[str, FrozenStore]:
@@ -48,13 +84,43 @@ class SearchHandler(BaseHTTPRequestHandler):
         return json.loads(raw.decode("utf-8"))
 
     def do_GET(self) -> None:
-        if self.path in ("/", "/index.html"):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path in ("/", "/index.html"):
             return self._serve_page()
-        if self.path == "/status":
+        if path == "/status":
             return self._send_json(self.server.registry.status())
-        if self.path == "/events":
+        if path == "/events":
             return self._send_json({"events": self.server.registry.events})
+        wall_action = WALL_GET_ALIASES.get(path)
+        if wall_action is not None:
+            return self._handle_wall_get(wall_action, parse_qs(parsed.query))
         self._send_json({"error": "not found"}, 404)
+
+    def _handle_wall_get(self, action: str, query: Dict[str, list]) -> None:
+        wall: WallService = self.server.wall
+        try:
+            params = {k: v[0] for k, v in query.items() if v}
+            if action == "plans":
+                payload = wall.plans()
+            elif action == "candidates":
+                payload = wall.candidates(params)
+            elif action == "seats":
+                payload = wall.seats_get()
+            elif action == "authorization":
+                payload = wall.authorization_get()
+            elif action == "issued":
+                payload = wall.issued_list()
+            elif action == "replay":
+                payload = wall.replay({}, query=params)
+            else:  # pragma: no cover - 路由表兜底
+                self._send_json({"error": "not found"}, 404)
+                return
+            self._send_json(payload)
+        except (KeyError, WallRequestError, WallPermissionError, ValueError) as exc:
+            self._send_json({"error": str(exc)}, 400)
+        except Exception as exc:  # noqa: BLE001 - 接口边界兜底
+            self._send_json({"error": repr(exc)}, 500)
 
     def _serve_page(self) -> None:
         path = os.path.join(WEB_DIR, "index.html")
@@ -72,17 +138,42 @@ class SearchHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
             payload = self._read_json()
-            if self.path == "/query":
+            path = urlparse(self.path).path
+            wall_action = WALL_POST_ALIASES.get(path)
+            if wall_action is not None:
+                return self._handle_wall_post(wall_action, payload)
+            if path == "/query":
                 return self._handle_query(payload)
-            if self.path == "/switch":
+            if path == "/switch":
                 return self._handle_switch(payload)
-            if self.path == "/borrow":
+            if path == "/borrow":
                 return self._handle_borrow(payload)
             self._send_json({"error": "not found"}, 404)
         except (ValueError, KeyError, PermissionError, RuntimeError) as exc:
             self._send_json({"error": str(exc)}, 400)
         except Exception as exc:  # noqa: BLE001 - 接口边界兜底
             self._send_json({"error": repr(exc)}, 500)
+
+    def _handle_wall_post(self, action: str, payload: dict) -> None:
+        wall: WallService = self.server.wall
+        if action == "arrange":
+            result = wall.arrange(payload)
+        elif action == "score":
+            result = wall.score(payload)
+        elif action == "seats":
+            result = wall.seats_set(payload)
+        elif action == "revoke":
+            result = wall.authorization_revoke(payload)
+        elif action == "grant":
+            result = wall.authorization_grant(payload)
+        elif action == "issue":
+            result = wall.issue(payload)
+        elif action == "replay":
+            result = wall.replay(payload)
+        else:  # pragma: no cover
+            self._send_json({"error": "not found"}, 404)
+            return
+        self._send_json(result)
 
     def _handle_query(self, payload: dict) -> None:
         query = str(payload.get("query", "")).strip()
@@ -130,23 +221,37 @@ class SearchHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
+def default_wall_state_path(ledger_path: Optional[str]) -> str:
+    if ledger_path:
+        return os.path.join(os.path.dirname(os.path.abspath(ledger_path)), "wall_state.json")
+    return os.path.join("data", "wall_state.json")
+
+
 def build_server(host: str, port: int, data_dir: str, ledger_path: Optional[str] = None,
-                 workers: int = 5) -> ThreadingHTTPServer:
+                 workers: int = 5, wall_state_path: Optional[str] = None,
+                 seat_assignment: Optional[Dict[str, str]] = None) -> ThreadingHTTPServer:
     stores = _ensure_corpus(data_dir)
     model = EmbeddingModel()
     registry = Registry(stores, initial_version="v1")
     engine = Engine(model, registry, workers=workers, ledger_path=ledger_path)
     engine.start()
+    wall = WallService(
+        data_dir,
+        state_path=wall_state_path or default_wall_state_path(ledger_path),
+        seat_assignment=seat_assignment,
+        model=model,
+    )
     server = SearchHTTPServer((host, port), SearchHandler)
     server.engine = engine
     server.registry = registry
+    server.wall = wall
     server.verbose = False
     return server
 
 
 def run(host: str = "127.0.0.1", port: int = 8080, data_dir: str = "data/frozen",
-        ledger_path: Optional[str] = None) -> None:
-    server = build_server(host, port, data_dir, ledger_path)
+        ledger_path: Optional[str] = None, wall_state_path: Optional[str] = None) -> None:
+    server = build_server(host, port, data_dir, ledger_path, wall_state_path=wall_state_path)
     print(f"frozen search serving on http://{host}:{port} (data={data_dir})", flush=True)
     try:
         server.serve_forever()

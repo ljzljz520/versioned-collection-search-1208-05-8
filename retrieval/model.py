@@ -51,6 +51,18 @@ class EmbeddingModel:
         return [v / norm for v in acc]
 
 
+def dot_product(query_vec: Sequence[float], doc_vec: Sequence[float]) -> float:
+    """归一化向量的点积（余弦）。累加顺序固定为维度升序，
+
+    展墙席位批量算分与 :func:`rank_top_k` 的逐件单推共用本函数，
+    因此两条路径的分值在浮点误差范围内一致（验收阈值 0.0002）。
+    """
+    score = 0.0
+    for j in range(len(query_vec)):
+        score += query_vec[j] * doc_vec[j]
+    return score
+
+
 def rank_top_k(
     query_vec: Sequence[float],
     matrix: Sequence[Sequence[float]],
@@ -63,12 +75,7 @@ def rank_top_k(
     """
     n = len(matrix)
     dots: List[float] = [0.0] * n
-    dim = len(query_vec)
     for i in range(n):
-        doc_vec = matrix[i]
-        score = 0.0
-        for j in range(dim):
-            score += query_vec[j] * doc_vec[j]
-        dots[i] = score
+        dots[i] = dot_product(query_vec, matrix[i])
     order = sorted(range(n), key=lambda i: (-dots[i], doc_ids[i]))
     return [(rank, doc_ids[idx], dots[idx]) for rank, idx in enumerate(order[:k], start=1)]
